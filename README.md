@@ -1,4 +1,4 @@
-# t3-pstack
+<h1 align="center"><img src="docs/readme/hero.svg" width="768" alt="t3-pstack"></h1>
 
 Choose which providers and models build and review a change in one T3 Code thread.
 
@@ -34,7 +34,7 @@ npx -y github:chhoumann/t3-pstack install
 
 The installer never edits T3 Code settings. Missing a launch setting for an enabled provider instance with an available CLI reports `setup needed` and exits 1.
 
-Copy the printed absolute paths into every provider instance you use in T3 Code, including built-in defaults and project-enabled instances:
+Open **Settings > Providers** in T3 Code and copy the printed absolute paths into every provider instance you use, including built-in defaults and project-enabled instances:
 
 - **Claude Code:** Append the printed `CLAUDE_CODE_PLUGIN_DIRS` path in Environment.
 - **Codex:** Use an existing installation (managed Codex ignores launch arguments) and append the printed `-c` enable flag to Launch arguments, or to a nonempty `T3CODE_CODEX_LAUNCH_ARGS`.
@@ -42,7 +42,7 @@ Copy the printed absolute paths into every provider instance you use in T3 Code,
 - **OpenCode 1 or 2:** Leave `serverUrl` blank and set the printed private `OPENCODE_CONFIG` in Environment.
 - **Kiro:** Set the exact printed private `KIRO_HOME` per instance in Environment. A separate login may be needed, and the hook needs `sh`.
 
-Turn Sensitive off only for non-secret paths, and re-enter any path saved as Sensitive. Keep credentials sensitive. Keep these variables in T3 Code only. See [Provider settings](docs/SETUP.md#provider-settings) for exact syntax and OpenCode overlays.
+Turn Sensitive off only for non-secret paths. For a path already saved as Sensitive, re-enter it first so the Sensitive toggle is available. Keep credentials sensitive. Keep these variables in T3 Code only. See [Provider settings](docs/SETUP.md#provider-settings) for exact syntax and OpenCode overlays.
 
 Run `update` after setup so Kiro installs into its private home:
 
@@ -66,6 +66,29 @@ npx -y github:chhoumann/t3-pstack status
 
 Restart your provider servers and open a fresh T3 Code thread.
 
+<details>
+<summary>See install and status output</summary>
+
+Terminal excerpts from t3-pstack 3.0.0 before and after provider setup and `update`.
+
+<p align="center">
+  <a href="docs/readme/install-status.png"><img src="docs/readme/install-status.png" width="512" alt="T3 install reports setup needed. After provider setup and update, status shows T3 on, standalone clean and session hook on, with two warnings."></a>
+</p>
+
+Install exited 1 with `2 checks failed, 2 warnings.` and
+`T3 on | setup needed | standalone clean | session hook on`.
+
+After adding Claude's plugin path and Codex's launch arguments in T3 Code,
+`update`, `doctor` and `status` each exited 0 with
+`Every check passes, 2 warnings.` and
+`T3 on | standalone clean | session hook on`.
+
+The warnings covered an unconfigured, disabled OpenCode instance and a
+missing model sheet. Without a sheet, each skill uses its defaults. npm also warned
+that it used `.gitignore` to decide which files to package.
+
+</details>
+
 ## Choose models
 
 Run setup in a T3 Code thread to check T3's provider capabilities and assign models to jobs (roles):
@@ -77,7 +100,11 @@ Run setup in a T3 Code thread to check T3's provider capabilities and assign mod
 
 Setup writes your per-machine model sheet at `~/.config/t3-pstack/models.md` (`$XDG_CONFIG_HOME/t3-pstack/models.md` when set). Any role without a line uses its skill's default.
 
-For example, assigning Opus and Gemini to `interrogate reviewers` from the three-entry default panel makes the parent thread call `delegate_task` once per reviewer and rerun each reported command itself. See [Model sheet](docs/SETUP.md#model-sheet) for the literal sheet line, all nine roles, and syntax rules.
+For example, assigning Opus and Gemini to `interrogate reviewers` from the three-entry default panel gives each reviewer a separate child task through `delegate_task`, and the parent thread reruns each reported command itself. Instance IDs depend on your T3 configuration. See [the model sheet](docs/SETUP.md#model-sheet) for the example line, all nine roles, and syntax rules.
+
+<p align="center">
+  <img src="docs/readme/review.svg" width="480" alt="The interrogate reviewers role selects Opus and Gemini. The thread calls delegate_task for each reviewer and reruns their commands.">
+</p>
 
 Start a fresh T3 Code thread after editing the sheet, then try the [review prompt](#try-a-review). You can also use [`arena`](plugins/pstack/skills/arena/SKILL.md) to compare solutions or [`swarm`](plugins/pstack/skills/swarm/SKILL.md) to split independent work.
 

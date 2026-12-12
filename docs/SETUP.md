@@ -8,7 +8,7 @@ The installer reads `${T3CODE_HOME:-~/.t3}/userdata/settings.json` and never wri
 
 Configure every provider instance you use in T3 Code, including built-in defaults (`claudeAgent`, `codex`, `antigravity`, `opencode`), custom instances, and instances turned on only through project overrides (`projectSettingsOverrides`). OpenCode and Kiro are off by default unless enabled in T3 settings or in a project override.
 
-**Turn Sensitive off only for the non-secret path and launch variables below.** T3 hides Sensitive environment values from `settings.json`, so the installer cannot verify them (`unchecked (secret)`). If you already saved a path as Sensitive, turn Sensitive off and re-enter the value. Keep API keys, tokens, and credentials sensitive. Keep these launch settings inside T3 Code only; putting them in your shell environment or a project config exposes `t3-pstack` outside T3 and fails `doctor`.
+**Turn Sensitive off only for the non-secret path and launch variables below.** T3 hides Sensitive environment values from `settings.json`, so the installer cannot verify them (`unchecked (secret)`). If you already saved a path as Sensitive, re-enter the path first to make the Sensitive toggle available, then turn Sensitive off. Keep API keys, tokens, and credentials sensitive. Keep these launch settings inside **Settings > Providers** in T3 Code only; putting them in your shell environment or a project config exposes `t3-pstack` outside T3 and fails `doctor`.
 
 - **Claude Code (`claudeAgent`):** Set `CLAUDE_CODE_PLUGIN_DIRS=D/plugin` in **Environment** with Sensitive off. If `CLAUDE_CODE_PLUGIN_DIRS` already has entries, append the path using `:` on macOS and Linux or `;` on Windows. One private copy serves every Claude account on the machine.
 - **Codex (`codex`):** Choose an existing Codex installation (`setupMode` must not be `managed`). T3's managed Codex replaces launch arguments and cannot load `t3-pstack`. Append `-c plugins.t3-pstack@t3-pstack.enabled=true` to **Launch arguments**. If the instance sets a nonempty `T3CODE_CODEX_LAUNCH_ARGS` environment variable, append that flag there instead with Sensitive off, because it overrides Launch arguments. A standalone Codex launch can show an installed, disabled `t3-pstack@t3-pstack` row; that is expected.
@@ -124,3 +124,10 @@ In a T3 Code thread, `interrogate` calls `delegate_task` once per reviewer with 
 - Claude Code may still fetch the latest marketplace version and report a version mismatch.
 
 When returning to 3.0.0, run `npx -y github:chhoumann/t3-pstack update` and repeat [Provider settings](#provider-settings).
+
+<!-- README artwork
+Edit docs/readme/hero.svg and docs/readme/review.svg directly. Outline t3-pstack in Inter Display Bold 700 at 70 px, tracking -1.5 px, x 36, baseline 99, fitted width 312.
+Field #101827, boxes #19273B, frame and dots #425775, text #F5F8FF, arrows #C3CDDF, prefix and left #FFB36B, right #FF8FAF.
+For docs/readme/install-status.png (3.0.0), run the README install command in a clean home with T3 Code and real CLIs. Configure Claude and Codex in T3, then run update, doctor and status. Use a $ prompt, 48 columns, DejaVu Sans Mono 16 px at 2x, 22 px rows, 16 px padding and gaps. Crop whole unedited rows, retain warnings and verify exits. Export opaque RGB without metadata.
+Refresh for release, output, setup or default changes. Recheck both backgrounds at 768, 309 and 239 px.
+-->
