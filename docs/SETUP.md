@@ -133,8 +133,10 @@ To roll back to 2.11.1, follow the [3.0.0 release notes](../CHANGES.md#300---loa
 When returning to 3.0.0, run `npx -y github:chhoumann/t3-pstack update` and repeat [Provider settings](#provider-settings).
 
 <!-- README artwork
-Edit docs/readme/hero.svg and docs/readme/review.svg directly. Outline t3-pstack in Inter Display Bold 700 at 70 px, tracking -1.5 px, x 36, baseline 99, fitted width 312.
-Field #101827, boxes #19273B, frame and dots #425775, text #F5F8FF, arrows #C3CDDF, prefix and left #FFB36B, right #FF8FAF.
+Edit docs/readme/hero-light.svg, docs/readme/hero-dark.svg, docs/readme/review-light.svg and docs/readme/review-dark.svg directly. All four SVGs use transparent backgrounds and load via <picture> media queries with light fallback.
+Wordmarks (538 x 107, displayed at 358 px): paths only with a double-stem p mark and hand-drawn lowercase t3-pstack lettering.
+Review diagrams (440 x 358, displayed at 440 px): Inter, Arial, sans-serif text at 23 px and 27 px with 2.25 px rounded quarter-circle paths.
+Light palette: text #15191F, secondary label #515C66, lines #69737D, accent #C24317. Dark palette: text #F1F4F7, secondary label #ABB5C1, lines #909BA6, accent #FF956C.
 For docs/readme/install-status.png (3.0.0), run the README install command in a clean home with T3 Code and real CLIs. Configure Claude and Codex in T3, then run update, doctor and status. Use a $ prompt, 57 columns and DejaVu Sans Mono at 14 px. At 2x, use 17 × 40 px cells, 32 px top and bottom padding, 27 px left and 28 px right padding, and 32 px gaps. Display at 512 px wide. Crop whole unedited rows, retain warnings and verify exits. Export opaque RGB without metadata.
-Refresh for release, output, setup or default changes. Recheck both backgrounds at 768, 309 and 239 px.
+Refresh for release, output, setup or default changes. Recheck both GitHub themes at desktop and phone widths.
 -->

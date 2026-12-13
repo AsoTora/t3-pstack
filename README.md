@@ -1,4 +1,10 @@
-<h1 align="center"><img src="docs/readme/hero.svg" width="768" alt="t3-pstack"></h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.svg">
+    <img src="docs/readme/hero-light.svg" width="358" alt="t3-pstack">
+  </picture>
+</h1>
 
 `t3-pstack` is a set of skills for [T3 Code](https://github.com/pingdotgg/t3code), ported from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack). It lets one thread hand parts of a job to different models: one can build while others try to break the change, and only findings proven by a command survive.
 
@@ -93,7 +99,11 @@ Setup reads the models T3 Code can run and writes `~/.config/t3-pstack/models.md
 The diagram shows one custom review setup: `interrogate reviewers` uses Opus and Gemini instead of the three-model default. Your thread starts a `delegate_task` child for each reviewer, then reruns their commands itself.
 
 <p align="center">
-  <img src="docs/readme/review.svg" width="480" alt="The interrogate reviewers role selects Opus and Gemini. The thread calls delegate_task for each reviewer and reruns their commands.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/review-light.svg">
+    <img src="docs/readme/review-light.svg" width="440" alt="The interrogate reviewers role selects Opus and Gemini. The thread calls delegate_task for each reviewer and reruns their commands.">
+  </picture>
 </p>
 
 Instance IDs depend on your T3 setup. See [Model sheet](docs/SETUP.md#model-sheet) for the config line, all nine roles, and syntax.
