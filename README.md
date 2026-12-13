@@ -1,90 +1,164 @@
-# t3-pstack
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.svg">
+    <img src="docs/readme/hero-light.svg" width="358" alt="t3-pstack">
+  </picture>
+</h1>
 
-pstack for [T3 Code](https://github.com/pingdotgg/t3code). It is Lauren Tan's (poteto's) [pstack](https://github.com/cursor/plugins/tree/main/pstack), with its Cursor mechanics rewritten in place for T3. Every subagent, panel, fan-out, schedule, and PR watch dispatches through T3's `t3-code` MCP tools, so an `interrogate` or `arena` panel can run Claude, Gemini, GPT, and Grok reviewers side by side, from a Claude Code, Codex, Antigravity, Kiro, or OpenCode thread.
+`t3-pstack` is a set of skills for [T3 Code](https://github.com/pingdotgg/t3code), ported from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack). It lets one thread hand parts of a job to different models: one can build while others try to break the change, and only findings proven by a command survive.
 
-The skill text is Lauren's. A generated set of substitutions rewrites only what names Cursor (its `Task` tool, its model slugs, its `.mdc` rule, its cloud agents, `/loop`), and a few declared forks carry what a substitution cannot. Nothing else needs loading: the T3 rules sit where Lauren's dispatch rules sit.
+With the setup below, `t3-pstack` loads only inside T3 Code. Plain terminal sessions stay separate.
 
-t3-pstack works only inside T3.
+[Install](#install-update-and-check) · [Choose models](#choose-models) · [Orca](https://github.com/chhoumann/orca-pstack)
 
-## Turn pstack off or on
+## Try a review
 
-```shell
-npx -y github:chhoumann/t3-pstack disable
-npx -y github:chhoumann/t3-pstack enable
-npx -y github:chhoumann/t3-pstack status
+After setup, open a branch with changes and paste this into a new T3 Code thread:
+
+```text
+Use poteto-mode to run
+interrogate on my diff.
+Report only. No fixes.
 ```
 
-These commands affect only t3-pstack for this user on this machine. Restart provider servers and open fresh chats after switching. Existing chats keep their history. The model sheet's `session hook: off` silences automatic routing while leaving skills callable.
-
-`status` checks the same homes as `doctor`, which prints the details. `disable` creates an empty `~/.local/share/t3-pstack/off` file so an update can distinguish a disabled install from a new machine. `enable` removes it and installs again. Fetching the installer or reinstalling from a Git marketplace may require network access.
+Your thread sends the diff to separate reviewers, reruns each command they report, merges duplicates, and lists only failures that reproduce. "No verified findings" is a normal result. "No fixes" asks reviewers not to edit files; it is an instruction, not a read-only lock.
 
 ## Install, update, and check
 
+Install `t3-pstack` on the machine that runs your agents. You need [T3 Code](https://github.com/pingdotgg/t3code), your agent CLIs on `PATH`, Git, `npm`/`npx`, and Node 20 or later.
+
+Upgrading from 2.x removes older global installs right away; read the [upgrade guide](docs/SETUP.md#upgrading) first.
+
 ```shell
 npx -y github:chhoumann/t3-pstack install
+```
+
+Run this from your home folder so a project's npm config does not interfere. Without a tag, `npx` fetches `main`. The installer copies the files into `~/.local/share/t3-pstack` and prints the settings to add in T3 Code.
+
+### Set up T3 Code
+
+Open **Settings > Providers** in T3 Code and paste the printed settings into each provider you use, including defaults and project overrides. Use the exact absolute paths from the output:
+
+- **Claude Code:** Append `CLAUDE_CODE_PLUGIN_DIRS` in Environment.
+- **Codex:** Append the `-c` flag to Launch arguments (or `T3CODE_CODEX_LAUNCH_ARGS` if set). Use an existing Codex install; T3's managed Codex ignores launch arguments.
+- **Antigravity:** Nothing to change on 1.5 or later. T3 isolates each instance.
+- **OpenCode 1 or 2:** Leave `serverUrl` blank and set `OPENCODE_CONFIG` in Environment.
+- **Kiro:** Set the printed `KIRO_HOME` per instance in Environment. You may need to sign in again, and its hook needs `sh`.
+
+The installer never edits T3 Code, so the first run prints `setup needed` and exits 1 until you save these. Turn **Sensitive** off for these paths, keep credentials sensitive, and keep them out of your shell or projects. See [Provider settings](docs/SETUP.md#provider-settings) for separators, hidden Sensitive values, and OpenCode overlays.
+
+Run `update` next so Kiro installs into its folder and your settings are checked:
+
+```shell
 npx -y github:chhoumann/t3-pstack update
+```
+
+### Check the install
+
+Run `doctor` or `status` from a normal terminal in your home folder to inspect your setup:
+
+```shell
 npx -y github:chhoumann/t3-pstack doctor
 ```
 
-Run `install` for a new machine or `update` for an existing installation. Both preserve an explicit off setting. **Upgrading from 2.x removes standalone discovery even before you finish T3 setup.** The installer reads T3 settings and prints the changes for you to make. It never writes T3 settings. A missing launch setting for an enabled instance with an available CLI produces `setup needed` and exit status 1. Disabled instances and missing CLIs get warnings with the lines to add before using them.
-
-### One-time T3 setup
-
-Use the absolute paths the installer prints. Here `D` stands for the absolute path to `~/.local/share/t3-pstack`. Change each provider instance you use, including built-in defaults and instances enabled in a project. OpenCode is off by default. **Turn Sensitive off for the non-secret path variables below.** If you already saved a path as Sensitive, turn it off and re-enter the path. T3 hides sensitive values from the installer. Keep credentials sensitive. Keep these settings through future switches. Putting them in your shell or a project would expose the plugin outside T3.
-
-| Provider | T3 instance setting |
-| --- | --- |
-| Claude Code (`claudeAgent`) | Set `CLAUDE_CODE_PLUGIN_DIRS=D/plugin` in Environment. Append the path to any existing list using `:` on Unix or `;` on Windows. |
-| Codex (`codex`) | Append `-c plugins.t3-pstack@t3-pstack.enabled=true` to Launch arguments. If the instance sets `T3CODE_CODEX_LAUNCH_ARGS`, append the argument there instead. Choose an existing Codex installation. T3's managed Codex replaces launch arguments and cannot load this plugin. |
-| Antigravity (`antigravity`) | No setting. T3 already supplies a private profile per instance. Use Antigravity 1.5 or later. |
-| OpenCode 1 or 2 (`opencode`) | Leave `serverUrl` blank. Set `OPENCODE_CONFIG=D/opencode.json` in Environment. See [OpenCode](docs/OPENCODE.md) if you already use an overlay or external server. |
-| Kiro (`kiro`) | Set `KIRO_HOME=D/kiro/<instance-id>` in Environment, using the exact absolute directory printed for your instance. A separate login may be needed. No credentials are copied. Kiro's hook needs `sh`. |
-
-Rerun `npx -y github:chhoumann/t3-pstack update` after setup so Kiro can install in its private home. Run `doctor`, restart servers and open a new T3 thread. Run `/t3-pstack:setup-pstack` in T3 to choose the models for each role on this machine. Without a sheet at `~/.config/t3-pstack/models.md`, the skills use their defaults.
-
-### Migration and verification
-
-The installer checks the default homes, shell overrides, T3 instances in `${T3CODE_HOME:-~/.t3}/userdata/settings.json`. Use the same `T3CODE_HOME` on every run. Supply any other old or secret homes with `--claude-home <dir>`, `--codex-home <dir>` or `--kiro-home <dir>`. Repeat those flags on every command. The installer stores no paths or provider list. Review any unknown sources, manual copies or project overrides it reports. A clean status covers checked homes only. Other ports need their own migration.
-
-- Claude Code loads one private copy. The installer retires verified user marketplace installs and their auto-updates. Claude accounts and transcripts stay in place.
-- Codex can show an installed, disabled row in a direct launch. The installer pins Git marketplaces to the release tag and verifies the plugin and frozen hook before trusting the hook. Disabling removes the registration, cache and verified single-plugin Git marketplace. Otherwise a Git refresh under T3’s launch arguments can reinstall the plugin. Local marketplaces remain. Review shared or unverified Git marketplaces manually.
-- The installer removes recognized global Antigravity copies, retires matching global OpenCode loaders and removes verified Kiro links and hooks from shared homes. Separate Kiro accounts stay separate.
-
-Run `update` after each release. The commands above fetch the installer from `main`. To select a release use its tag, for example `npx -y github:chhoumann/t3-pstack#v3.0.0 doctor`. For a fork, run the fork's own installer, for example `npx -y github:owner/t3-pstack update`. A remote `--source` selects the marketplace. The private plugin files still come from the installer package. A local `--source ./t3-pstack` supplies both and needs no tag. Repeat the same source on each command and keep credentials out of URLs.
-
-### Going back to 2.11.1
-
-Run `disable`, undo the T3 launch settings above and run the [2.11.1 install command](CHANGES.md#300---load-pstack-only-on-t3-launches). This restores global discovery. Delete the empty off marker with `rm ~/.local/share/t3-pstack/off` (PowerShell `Remove-Item ~/.local/share/t3-pstack/off`). Otherwise a later `update` will remove the global install and leave T3 off. Use the `#v2.11.1` tag for every command while on 2.11.1. Claude Code may fetch the latest marketplace version and report a version mismatch. When returning to 3.0.0, run `update` and repeat setup.
-
-## Use
-
-```text
-Use poteto-mode to fix the search filter resetting when I change pages.
+```shell
+npx -y github:chhoumann/t3-pstack status
 ```
 
-The session-start hook tells each new chat T3 Code starts when to enter `poteto-mode` on its own: work that touches more than one file, a design choice, or a bug whose cause is unknown. A chat in a plain terminal or another app, such as Orca, gets nothing from it, since the routing text names T3's tools. The hook also shows the chat the model sheet's role lines and has it start every pstack subagent through `delegate_task` on its role's target, since the host's own subagent tool cannot set a reasoning level. `poteto-mode` matches the task to a playbook and opens the other skills from there. They ship as upstream ships them, invoked by `poteto-mode` or typed by you (`/t3-pstack:<name>` on Claude Code and Antigravity, `$t3-pstack:<name>` on Codex, `/<name>` on Kiro, and `<name>` with no prefix on OpenCode).
+`doctor` shows every home, setting, and warning it checked. `status` prints one summary line when clean, or full details when warnings or failures remain. See [Troubleshooting](docs/SETUP.md#troubleshooting) for what each phrase means.
 
-The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents.
+Restart provider servers and open a fresh T3 Code thread.
 
-## Staying current
+<details>
+<summary>See install and status output</summary>
 
-This repository syncs from Lauren's tree directly, synced against upstream `aa9d1df`. `tools/upstream.json` pins each component, `tools/substitutions.json` holds the rewrite rules and a denylist of Cursor terms, and `tools/forks.json` declares every file the port keeps in its own form and why. `bun tools/sync.mjs <component> <sha>` derives each upstream file through the rules, merges it three ways with the port's copy, and fails on an undeclared fork, a denylist hit, or a rule that no longer matches upstream. [CONTRIBUTING.md](CONTRIBUTING.md#the-sync-boundary) has the details.
+Terminal excerpts from `t3-pstack` 3.0.0 before and after setup and `update`.
+
+<p align="center">
+  <a href="docs/readme/install-status.png"><img src="docs/readme/install-status.png" width="512" alt="T3 install reports setup needed and two failed checks. After provider setup and update, status shows standalone clean, session hook on and two warnings."></a>
+</p>
+
+Before setup, `install` exited 1 with `2 checks failed, 2 warnings.` and `T3 on | setup needed | standalone clean | session hook on`.
+
+After adding Claude's plugin path and Codex's launch arguments, `update`, `doctor`, and `status` exited 0 with `Every check passes, 2 warnings.` and `T3 on | standalone clean | session hook on`. The warnings were a disabled OpenCode instance and a missing model sheet.
+
+</details>
+
+## Choose models
+
+Choose which model handles each role by running setup in a T3 Code thread:
+
+- **Claude Code, Antigravity:** `/t3-pstack:setup-pstack`
+- **Codex:** `$t3-pstack:setup-pstack`
+- **OpenCode:** `setup-pstack`
+- **Kiro:** `/setup-pstack`
+
+Setup reads the models T3 Code can run and writes `~/.config/t3-pstack/models.md` (or `$XDG_CONFIG_HOME/t3-pstack/models.md`). Any role you omit uses its skill's default.
+
+The diagram shows one custom review setup: `interrogate reviewers` uses Opus and Gemini instead of the three-model default. Your thread starts a `delegate_task` child for each reviewer, then reruns their commands itself.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/review-light.svg">
+    <img src="docs/readme/review-light.svg" width="440" alt="The interrogate reviewers role selects Opus and Gemini. The thread calls delegate_task for each reviewer and reruns their commands.">
+  </picture>
+</p>
+
+Instance IDs depend on your T3 setup. See [Model sheet](docs/SETUP.md#model-sheet) for the config line, all nine roles, and syntax.
+
+Open a fresh thread after editing the sheet, then try the [review prompt](#try-a-review). You can also use [`arena`](plugins/pstack/skills/arena/SKILL.md) to compare solutions or [`swarm`](plugins/pstack/skills/swarm/SKILL.md) to split independent work.
+
+## Turn pstack off or on
+
+`disable` turns `t3-pstack` off so agents started by T3 Code stop loading it:
+
+```shell
+npx -y github:chhoumann/t3-pstack disable
+```
+
+`enable` turns it back on and reinstalls the plugin (this may need network access):
+
+```shell
+npx -y github:chhoumann/t3-pstack enable
+```
+
+Your T3 Code settings and thread histories stay intact. Restart provider servers and open fresh threads.
+
+To stop automatic routing while keeping skills callable, add `session hook: off` to your model sheet. Check current state with [`status`](#check-the-install).
+
+## Updates
+
+Run [`update`](#set-up-t3-code) after a release or when you add a provider CLI. It updates your local plugin files and refreshes Codex's hook approval, which Codex resets on file changes. If `t3-pstack` is off, `update` leaves it off.
+
+To check one release instead of `main`, pin its tag:
+
+```shell
+npx -y github:chhoumann/t3-pstack#v3.0.0 doctor
+```
+
+Release notes live in [CHANGES.md](CHANGES.md). For custom paths and forks, see [Custom locations](docs/SETUP.md#custom-locations).
+
+## Coexistence
+
+`t3-pstack` works alongside [orca-pstack](https://github.com/chhoumann/orca-pstack) ([1.0.0 or later](https://github.com/chhoumann/orca-pstack/releases/tag/v1.0.0)) for [Orca](https://github.com/stablyai/orca). Each port keeps its own files, model sheet, and switch; upgrade older versions of each separately.
 
 ## Data handling
 
-t3-pstack has no server or telemetry. Anything its skills ask your agent to read, including session transcripts, goes to your model provider. Scripts run locally, and PR tools use your GitHub CLI login.
+`t3-pstack` runs no server and collects no telemetry. Anything your agents read, including transcripts, goes to your chosen model providers. Scripts run locally with your permissions, and GitHub workflows use your `gh` login. Report security issues privately via [SECURITY.md](SECURITY.md).
 
-## Contributing
+## Contributing and license
 
-Bug reports, documentation fixes, and T3 improvements are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the checks and where your change belongs. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Bug reports, doc fixes, and T3 improvements are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## License
+The plugin carries 68 skill directories, 24 of them `principle-*` leaves (short engineering rules skills cite), and 4 agents (bundled personas, separate from your T3 CLIs and models). This port is synced against upstream `aa9d1df`.
 
-t3-pstack is [MIT-licensed](LICENSE). Its T3 modifications and additions are © 2026 Christian Bager Bach Houmann. It builds on:
+`t3-pstack` is [MIT-licensed](LICENSE), with T3 additions © 2026 Christian Bager Bach Houmann. It builds on:
 
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack) in cursor/plugins, MIT, © 2026 Lauren Tan (poteto), the skill stack itself.
-- [pstack-claude](https://github.com/michael-denyer/pstack-claude), MIT, © 2026 Michael Denyer, whose sync, generator, and validation tooling this port still uses.
-- The skills imported from [cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit), MIT, © 2026 Cursor. See [LICENSE-cursor-team-kit](LICENSE-cursor-team-kit).
-- The skills and review agents imported from [thermos](https://github.com/cursor/plugins/tree/main/thermos), MIT, © 2026 Cursor. See [LICENSE-thermos](LICENSE-thermos).
+- Lauren Tan's (poteto's) [pstack](https://github.com/cursor/plugins/tree/main/pstack), MIT, © 2026 Lauren Tan.
+- [pstack-claude](https://github.com/michael-denyer/pstack-claude), MIT, © 2026 Michael Denyer.
+- [cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) skills, MIT, © 2026 Cursor ([LICENSE-cursor-team-kit](LICENSE-cursor-team-kit)).
+- [thermos](https://github.com/cursor/plugins/tree/main/thermos) skills and review personas, MIT, © 2026 Cursor ([LICENSE-thermos](LICENSE-thermos)).
 
-[NOTICE.md](NOTICE.md) lists each upstream component with its source commit and license file.
+See [NOTICE.md](NOTICE.md) for upstream commits and license details.
