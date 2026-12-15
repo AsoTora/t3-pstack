@@ -152,7 +152,7 @@ Release notes live in [CHANGES.md](CHANGES.md). For custom paths and forks, see 
 
 Bug reports, doc fixes, and T3 improvements are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The plugin carries 68 skill directories, 24 of them `principle-*` leaves (short engineering rules skills cite), and 4 agents (bundled personas, separate from your T3 CLIs and models). This port is synced against upstream `aa9d1df`.
+The plugin carries 69 skill directories, 24 of them `principle-*` leaves (short engineering rules skills cite), and 4 agents (bundled personas, separate from your T3 CLIs and models). This port is synced against upstream `aa9d1df`.
 
 `t3-pstack` is [MIT-licensed](LICENSE), with T3 additions © 2026 Christian Bager Bach Houmann. It builds on:
 

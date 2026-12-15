@@ -114,7 +114,7 @@ Close calls:
 
 Not in pstack:
 
-- `/deslop` ships in this plugin. The team kit's app drivers have no T3 port. The project's verify skill and T3's `preview_*` and `device_*` tools drive apps instead.
+- `/deslop` and `/control-ui` ship in this plugin. Use the project's verify skill when available. T3's `device_*` tools drive simulators and the project's commands drive CLIs.
 - Loops run through T3's `schedule_task`, and skill authoring through the harness's own skill-authoring skill.
 - pstack has no `/orchestrate` skill. If the slash menu shows `/orchestrate`, another plugin provides it.
 

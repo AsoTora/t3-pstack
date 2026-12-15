@@ -1,5 +1,9 @@
 # CHANGES
 
+## Unreleased
+
+- Port `control-ui` from Cursor Team Kit. It follows T3 preview instructions for shared browser work and keeps the Playwright and CDP examples for local tests.
+
 ## 3.0.0 - Load pstack only on T3 launches
 
 **Upgrading from 2.11.1 to 3.0.0 requires one-time T3 setup on each machine.** Run `npx -y github:chhoumann/t3-pstack update`. The installer immediately retires verified global loaders and disables Codex’s plugin by default. A missing launch setting for an enabled instance with an available CLI produces `setup needed` and exit status 1. Disabled instances and missing CLIs get warnings with the lines to add before using them. New T3 chats will lack pstack wherever setup is incomplete. The installer never edits your T3 settings.
