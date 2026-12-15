@@ -1,8 +1,8 @@
 # CHANGES
 
-## Unreleased
+## 3.1.0 - Add control-ui for web and Electron apps
 
-- Port `control-ui` from Cursor Team Kit. It follows T3 preview instructions for shared browser work and keeps the Playwright and CDP examples for local tests.
+- Port `control-ui` from Cursor Team Kit. For browser work you request, it uses the tool you name or defaults to T3's shared preview when available. Project tests use their own runner. The skill includes Playwright and CDP examples for local checks.
 
 ## 3.0.0 - Load pstack only on T3 launches
 
