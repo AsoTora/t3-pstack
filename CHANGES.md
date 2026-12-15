@@ -3,6 +3,7 @@
 ## 3.1.0 - Add control-ui for web and Electron apps
 
 - Port `control-ui` from Cursor Team Kit. For browser work you request, it uses the tool you name or defaults to T3's shared preview when available. Project tests use their own runner. The skill includes Playwright and CDP examples for local checks.
+- Fix Codex `plugin/list` timeouts during installation and `doctor` ([#120](https://github.com/chhoumann/t3-pstack/issues/120)). The installer now asks only for local marketplaces, including installed Git marketplaces, and scans each chunk of the reply once.
 
 ## 3.0.0 - Load pstack only on T3 launches
 
