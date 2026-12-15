@@ -5,9 +5,9 @@ description: Build or adapt a local browser/CDP harness to drive and inspect a w
 
 # Control UI
 
-Follow the current T3 browser instructions. For requested browser work, start with `preview_status`. Use `preview_open` when no tab can be automated. Prefer `preview_snapshot` and the latest element references. Close only tabs you opened, unless the user wants to keep one or is using it.
+Run project tests with the project's own runner. When the user asks for browser work, use the tool they name or default to T3's shared preview when available. Start a preview check with `preview_status`. Use `preview_open` when no tab can be automated. Prefer `preview_snapshot` and the latest element references. Before replying, close tabs you opened for your check unless the user asked for them or is using them.
 
-Use the local setup and examples below for project tests or a permitted fallback. Reuse the project's verification skill or existing Playwright, browser, or Electron harness first. A missing preview tab alone does not justify switching tools. For Electron, use a disposable profile and a loopback debugging port.
+Use the local setup and examples below for project tests or when T3's current browser instructions allow a fallback. Reuse the project's verification skill or existing Playwright, browser, or Electron harness first. A missing preview tab alone does not justify switching tools. For Electron, use a disposable profile and a loopback debugging port.
 
 ## What It Is Used For
 

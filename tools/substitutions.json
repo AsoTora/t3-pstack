@@ -3,7 +3,7 @@
     {
       "files": "^control-ui/SKILL\\.md$",
       "pattern": "Use local browser automation to verify UI behavior with evidence. First reuse the repo's own Playwright, browser, or Electron harness if it exists; otherwise assemble a temporary local harness around the app's dev server or Chromium debug port.",
-      "replacement": "Follow the current T3 browser instructions. For requested browser work, start with `preview_status`. Use `preview_open` when no tab can be automated. Prefer `preview_snapshot` and the latest element references. Close only tabs you opened, unless the user wants to keep one or is using it.\n\nUse the local setup and examples below for project tests or a permitted fallback. Reuse the project's verification skill or existing Playwright, browser, or Electron harness first. A missing preview tab alone does not justify switching tools. For Electron, use a disposable profile and a loopback debugging port.",
+      "replacement": "Run project tests with the project's own runner. When the user asks for browser work, use the tool they name or default to T3's shared preview when available. Start a preview check with `preview_status`. Use `preview_open` when no tab can be automated. Prefer `preview_snapshot` and the latest element references. Before replying, close tabs you opened for your check unless the user asked for them or is using them.\n\nUse the local setup and examples below for project tests or when T3's current browser instructions allow a fallback. Reuse the project's verification skill or existing Playwright, browser, or Electron harness first. A missing preview tab alone does not justify switching tools. For Electron, use a disposable profile and a loopback debugging port.",
       "rationale": "T3 owns the shared preview session and tells the agent when it may switch to a local driver."
     },
     {
@@ -79,6 +79,18 @@
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
+      "pattern": "Installing changes nothing until the user invokes a skill. Only `/setup-pstack` loads from the user's words.",
+      "replacement": "Where the session-start hook runs, it tells the agent when to enter `/poteto-mode`. Depending on the harness, skills such as `/setup-pstack` and `/control-ui` can also load from the user's words.",
+      "rationale": "T3 routes through poteto-mode and carries team kit skills without the manual invocation flag.",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "Only `/setup-pstack` loads from the user's words. The others load when the user types them or when `/poteto-mode` runs them, and it doesn't run every skill.",
+      "replacement": "Most skills need an explicit invocation. Type the skill's name or let `/poteto-mode` run it when its playbook calls for it.",
+      "rationale": "Automatic skill discovery depends on the harness and includes more than setup-pstack.",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
       "pattern": "maps a model to each role, and writes a rule. The rule applies to new chats.",
       "replacement": "maps a T3 provider and model to each role, and writes the model sheet. The sheet applies to new chats.",
       "rationale": "the T3 sheet replaces the Cursor rule (The sheet)",
@@ -139,8 +151,8 @@
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
-      "pattern": "- `/deslop`, `control-cli`, and `control-ui` ship in the `cursor-team-kit` plugin.\n- `/loop` and `/create-skill` are Cursor built-ins.\n",
-      "replacement": "- `/deslop` and `/control-ui` ship in this plugin. Use the project's verify skill when available. T3's `device_*` tools drive simulators and the project's commands drive CLIs.\n- Loops run through T3's `schedule_task`, and skill authoring through the harness's own skill-authoring skill.\n",
+      "pattern": "Not in pstack:\n\n- `/deslop`, `control-cli`, and `control-ui` ship in the `cursor-team-kit` plugin.\n- `/loop` and `/create-skill` are Cursor built-ins.\n",
+      "replacement": "### Other skills and tools\n\n- `/deslop` and `/control-ui` ship in this plugin. Use the project's verify skill when available. T3's `device_*` tools drive simulators and the project's commands drive CLIs.\n- Loops run through T3's `schedule_task`, and skill authoring through the harness's own skill-authoring skill.\n",
       "rationale": "team-kit and Cursor built-ins (UI evidence; Tool actions: Schedule)",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
