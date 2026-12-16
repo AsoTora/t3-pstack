@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { codexModel, fixtureModel } from "./fixture-model.mjs";
 import { AppServer } from "../tools/install/codex.mjs";
@@ -363,6 +363,26 @@ describe.skipIf(!enabled)("the installer, on a release that changes the hook ent
     const after = await probe(join(home, ".codex"));
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
+  }, 300_000);
+});
+
+describe.skipIf(!enabled)("Codex marketplace checkout", () => {
+  isolate({});
+
+  test("Codex installs the verified release with core.autocrlf=true", () => {
+    // Start from the committed bytes, like the installer in a release tarball,
+    // even when the checkout running this test already has CRLF line endings.
+    const origin = join(root, "origin");
+    const source = "https://example.invalid/t3-pstack.git";
+    const config = join(root, "gitconfig");
+    sh("git", ["-c", "core.autocrlf=false", "clone", "-q", "--no-tags", repoRoot, origin]);
+    sh("git", ["-C", origin, "tag", `v${version}`]);
+    writeFileSync(config, `[core]\n\tautocrlf = true\n[url "${pathToFileURL(origin)}"]\n\tinsteadOf = ${source}\n`);
+
+    const output = sh("node", [join(origin, "tools/install.mjs"), "install", "--source", source], {
+      USERPROFILE: home, GIT_CONFIG_GLOBAL: config,
+    });
+    expect(output).toContain(`session-start hook trusted: ${HOOK} trusted`);
   }, 300_000);
 });
 
