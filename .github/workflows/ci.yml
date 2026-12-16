@@ -48,6 +48,10 @@ jobs:
           PSTACK_REQUIRE_WINDOWS_HOOK: "1"
       - name: Test the installer's CLI launch
         run: bun test --timeout 30000 tests/install-cli.test.mjs
+      - name: Install through Codex with core.autocrlf=true
+        run: npm exec --yes --package=@openai/codex@0.178.0 -- bun test tests/install-e2e.test.mjs --test-name-pattern "Codex marketplace checkout" --timeout 300000
+        env:
+          T3_PSTACK_E2E: "1"
 
   forks:
     name: Fork registry
@@ -61,6 +65,20 @@ jobs:
           bun-version: "1.4.4"
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      # GitHub rate-limits anonymous clones with HTTP 429. One clone signed in
+      # with the job's token serves every component through --clone. Git sends
+      # credentials only after a 401, which a public repo never returns, so the
+      # token goes out as an explicit header, passed through the environment
+      # to keep it out of the process list and the clone's config.
+      - name: Clone upstream
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          remote=$(jq -r .remote tools/upstream.json)
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            git clone --quiet "$remote" "$RUNNER_TEMP/upstream"
       # A dry-run sync to the SHA already pinned compares the port with
       # upstream as it stands, and fails on a fork tools/forks.json lacks or
       # an entry whose path is not forked. bash ignores the exit status of a
@@ -76,7 +94,7 @@ jobs:
           fi
           failed=0
           while read -r component sha; do
-            bun tools/sync.mjs "$component" "$sha" --dry-run | tee "$RUNNER_TEMP/sync-$component.txt" || failed=1
+            bun tools/sync.mjs "$component" "$sha" --dry-run --clone "$RUNNER_TEMP/upstream" | tee "$RUNNER_TEMP/sync-$component.txt" || failed=1
           done <<< "$components"
           exit "$failed"
       # Annotates rather than fails: generated edits and declared forks are
@@ -120,20 +138,20 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
       - name: Test
-        run: bun test watch-pr check-plan.test.ts
+        run: bun test watch-pr
       # Upstream's scripts are not Prettier output, so this checks the port's
       # own TypeScript. Pinned here, not in package.json, so bun.lock stays
       # identical to upstream's.
       - name: Check formatting
-        run: bunx prettier@3.6.2 --check watch-pr/settle.ts watch-pr/settle.test.ts watch-pr/verdicts.test.ts resolve-codex-transcript.ts
+        run: bunx prettier@3.6.2 --check watch-pr/settle.ts watch-pr/settle.test.ts watch-pr/verdicts.test.ts
 
   # The same test step as upstream's validate-plugins.yml, on the Node 22 it
   # uses, the oldest line the statechart launcher runs TypeScript on.
   # Upstream installs fast-check outside a lockfile, so the root bun.lock
   # pins the version the statechart scripts' package.json names. node --test
   # passes on a glob that matches nothing, so failglob fails the step
-  # instead. The runner has no TLC, so the statechart tests that need it
-  # skip.
+  # instead. The runner has no TLC and no Lean, so the statechart tests that
+  # need them skip, as lean-live does without LEAN_SYSROOT.
   skill-scripts:
     name: Skill script tests
     runs-on: ubuntu-latest
@@ -141,7 +159,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

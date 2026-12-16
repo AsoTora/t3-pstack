@@ -1,54 +1,35 @@
 #!/usr/bin/env node
-// t3-pstack's installer. `install`, or `update`, the same command, brings
-// every Claude Code and Codex home T3 can run to this package's version of
-// t3-pstack, pins each Codex home's marketplace to that version's tag, trusts
-// the Codex session-start hook, and moves the model sheet to its one path per
-// machine. Each step converges, so a second run changes nothing. `doctor`
-// checks the same homes and writes nothing itself, though the Codex app-server
-// it starts refreshes a Git marketplace, as any T3 Codex thread does. Both
-// exit 1 when a check fails.
-//
-// Each home's t3-pstack marketplace must come from chhoumann/t3-pstack or from
-// this run's --source. A home whose marketplace has another source, such as a
-// local --source from an earlier run, gets nothing installed and no hook
-// trusted, and doctor fails it with that source. A run never switches a
-// home's source: one from chhoumann/t3-pstack stays on it under another
-// --source, and doctor warns with the commands that switch it.
-//
-// The pin is the `ref` of a Codex home's Git marketplace, the tag v<version>.
-// Codex's own auto-upgrade leaves a lightweight tag, as each release's is,
-// where it is, so a release reaches the home only through this installer,
-// which trusts the hook again. A local
-// directory has no tag and stays unpinned. Claude Code homes still auto-update
-// from their marketplace's default branch.
-//
-//   npx -y github:chhoumann/t3-pstack <install|update|doctor>
-//     --source <owner/repo|git URL|dir>   marketplace source, default chhoumann/t3-pstack
-//     --claude-home <dir>, --codex-home <dir>   more homes, repeatable
-//     --catalog <file>   an orchestrator_capabilities dump to check the sheet's targets against
-//     --json
 // Node 20 or later, no dependencies.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { doctorClaude, installClaude } from "./install/claude.mjs";
-import { doctorCodex, installCodex } from "./install/codex.mjs";
-import { check, hasCli, HOME_REPO, installHint, parseSource, readJson } from "./install/common.mjs";
-import { discoverHomes } from "./install/homes.mjs";
-import { doctorSheet, moveSheet, sheetPath } from "./install/sheet.mjs";
+import { doctorAntigravity, installAntigravity, retireAntigravity } from "./install/antigravity.mjs";
+import { privateClaude, retireClaude } from "./install/claude.mjs";
+import { doctorCodex, installCodex, retireCodex } from "./install/codex.mjs";
+import { check, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson, sameNameCheck, sameNameSkill, treeDigest } from "./install/common.mjs";
+import { summary } from "./install/control.mjs";
+import { discoverHomes, launchChecks, privateKiroHomes, readT3Settings, samePath, t3SettingsPath } from "./install/homes.mjs";
+import { doctorKiro, installKiro, retireKiro } from "./install/kiro.mjs";
+import { privateOpenCode, retireOpenCode } from "./install/opencode.mjs";
+import { doctorSheet, moveSheet, readSheet, sheetPath } from "./install/sheet.mjs";
 import { FROZEN_HOOKS } from "./plugin.mjs";
 
 const HARNESSES = {
-  claude: { name: "Claude Code", install: installClaude, doctor: doctorClaude },
-  codex: { name: "Codex", install: installCodex, doctor: doctorCodex },
+  claude: { name: "Claude Code", off: retireClaude },
+  codex: { name: "Codex", install: installCodex, doctor: doctorCodex, off: retireCodex },
+  antigravity: { name: "Antigravity", install: installAntigravity, doctor: doctorAntigravity, off: retireAntigravity },
+  kiro: { name: "Kiro", install: installKiro, doctor: doctorKiro, off: retireKiro },
+  opencode: { name: "OpenCode", off: retireOpenCode },
 };
+// Released versions read a model sheet only in Claude Code and Codex homes.
+const SHEET_HARNESSES = new Set(["claude", "codex"]);
 
 const USAGE =
-  "usage: t3-pstack <install|update|doctor> [--source <owner/repo|git URL|dir>] " +
-  "[--claude-home <dir>]... [--codex-home <dir>]... [--catalog <file>] [--json]";
+  "usage: t3-pstack <install|update|doctor|enable|disable|status> [--source <owner/repo|git URL|dir>] " +
+  "[--claude-home <dir>]... [--codex-home <dir>]... [--kiro-home <dir>]... [--catalog <file>] [--json]";
 
 // What to converge on comes from the plugin this run installs: the local
 // source, or else this package, which is the marketplace's own repo. `skills`
@@ -56,17 +37,21 @@ const USAGE =
 // Codex manifest names, with its pinned digest.
 function pluginFacts(root) {
   const plugin = join(root, "plugins/pstack");
-  const { roles, tiers } = readJson(join(plugin, "models.json"));
+  const { roles, tiers, retired } = readJson(join(plugin, "models.json"));
   const hooks = readJson(join(plugin, ".codex-plugin/plugin.json")).hooks.replace(/^\.\//, "");
   const skills = readdirSync(join(plugin, "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory());
   return {
+    pluginRoot: plugin,
     version: readJson(join(plugin, ".claude-plugin/plugin.json")).version,
     skills: new Map(skills.map(({ name }) => [name, readFileSync(join(plugin, "skills", name, "SKILL.md"), "utf8")])),
     codexHook: { path: hooks, sha256: readJson(join(root, FROZEN_HOOKS))[`plugins/pstack/${hooks}`].sha256 },
     roles,
     tiers,
+    retired,
   };
 }
+
+const writeCommand = (command) => !["doctor", "status"].includes(command);
 
 async function run(argv, env, home) {
   const { values, positionals } = parseArgs({
@@ -76,64 +61,173 @@ async function run(argv, env, home) {
       source: { type: "string" },
       "claude-home": { type: "string", multiple: true, default: [] },
       "codex-home": { type: "string", multiple: true, default: [] },
+      "kiro-home": { type: "string", multiple: true, default: [] },
       catalog: { type: "string" },
       json: { type: "boolean", default: false },
     },
   });
   const [command] = positionals;
-  if (positionals.length !== 1 || !["install", "update", "doctor"].includes(command)) return { usage: true };
+  if (positionals.length !== 1 || !["install", "update", "doctor", "status", "enable", "disable"].includes(command)) return { usage: true };
 
-  const source = parseSource(values.source ?? HOME_REPO, home);
-  const facts = pluginFacts(source.local ?? fileURLToPath(new URL("..", import.meta.url)));
+  const packageRoot = fileURLToPath(new URL("..", import.meta.url));
+  const data = join(home, ".local/share/t3-pstack");
+  const marker = join(data, "off");
+  const off = lstatSync(marker, { throwIfNoEntry: false });
+  if (off && !off.isFile()) throw new Error(`move the unrecognized ${marker} aside`);
+  const write = writeCommand(command);
+  const update = ["install", "update"].includes(command);
+  const on = command === "enable" || (command !== "disable" && !off);
+  const spec = values.source || npxOrigin(packageRoot) || HOME_REPO;
+  const source = parseSource(spec, home);
+  const facts = pluginFacts(source.local ?? packageRoot);
   const trusted = new Set([parseSource(HOME_REPO, home).key, source.key]);
-  const context = { source, trusted, version: facts.version, skills: facts.skills, codexHook: facts.codexHook };
-  const hint = installHint(source);
+  const hint = installHint(source, on ? "install" : "disable");
+  // Verify a release before publishing it. Removal needs no new copy.
+  const digest = on && write ? treeDigest(facts.pluginRoot) : undefined;
+  const context = { digest, data, on, update, source, trusted, hint, pluginRoot: facts.pluginRoot, version: facts.version, skills: facts.skills, codexHook: facts.codexHook };
+  const config = readT3Settings(t3SettingsPath(env, home));
   const { homes, settings } = discoverHomes({
+    config,
     env,
     home,
     claudeHomes: values["claude-home"],
     codexHomes: values["codex-home"],
+    kiroHomes: values["kiro-home"],
   });
+  const standalone = (harness, dir, bin = null) => {
+    if (existsSync(dir) && !homes.some((h) => h.harness === harness && h.dir === dir)) {
+      homes.push({ harness, dir, from: ["standalone"], bin });
+    }
+  };
+  standalone("antigravity", join(home, ".gemini"));
+  standalone("opencode", join(home, ".config/opencode"), "opencode");
+  if (env.OPENCODE_CONFIG_DIR) standalone("opencode", resolve(env.OPENCODE_CONFIG_DIR), "opencode");
   const catalog = values.catalog ? readJson(values.catalog) : null;
 
-  const report = { command, version: facts.version, source: source.arg, settings, homes: [] };
+  const settingsChecks = settings.secrets.map(({ from, harness }) =>
+    check(
+      from,
+      false,
+      "provider home unchecked (secret)",
+      `Turn Sensitive off for this home or ${hint} with --${harness}-home for this instance`,
+      harness === "kiro" || values[`${harness}-home`].length > 0,
+    ),
+  );
+  const report = { command, on, version: facts.version, source: source.arg, settings: { ...settings, steps: [], checks: settingsChecks }, homes: [] };
+  const global = join(home, ".gemini/config/config.json");
+  try {
+    if (existsSync(global) && readJson(global).plugins?.["t3-pstack"]?.enabled === true) {
+      settingsChecks.push(check("global override", false, `${global} enables t3-pstack`, "remove the global override"));
+    }
+  } catch (err) {
+    settingsChecks.push(check("global override", false, `Antigravity unchecked (${err.message})`, `review ${global}`));
+  }
+  const shared = [join(home, ".agents/skills"), join(home, ".gemini/config/skills")];
+  for (const target of homes) if (target.harness === "opencode") shared.push(join(target.dir, "skills"));
+  for (const dir of shared) {
+    for (const name of existsSync(dir) ? readdirSync(dir).sort() : []) {
+      const file = join(dir, name);
+      const kind = sameNameSkill(name, join(file, "SKILL.md"), facts.skills);
+      if (kind === "other") settingsChecks.push(sameNameCheck(file, "standalone agents"));
+      if (kind === "copy") {
+        settingsChecks.push(check("plain skill", false, file, "move this copy out of discovery"));
+      }
+    }
+  }
+  // A fresh install and a disabled one can both have no plugin files.
+  // Record only the explicit choice. Every run inspects discovery again.
+  if (command === "disable" && !off) {
+    mkdirSync(data, { recursive: true, mode: 0o700 });
+    writeFileSync(marker, "", { flag: "wx" });
+  }
+  if (command === "enable" && off) unlinkSync(marker);
+  if (on) settingsChecks.push(...launchChecks(config, env, home, data));
+  const kiroChecks = privateKiroHomes(config, env, home, data, homes);
+  if (on) settingsChecks.push(...kiroChecks);
+  if (settings.error && settings.error !== "not found") {
+    settingsChecks.push(check("settings", false, `${settings.path} unchecked (${settings.error})`, hint));
+  }
+  try {
+    settingsChecks.push(privateClaude(context, write, report.settings.steps));
+  } catch (err) {
+    settingsChecks.push(check("Claude plugin", false, err.message, err.fix ?? hint));
+  }
+  if (env.CLAUDE_CODE_PLUGIN_DIRS?.split(delimiter).some((path) => samePath(path, join(data, "plugin")))) {
+    settingsChecks.push(check("standalone", false, "CLAUDE_CODE_PLUGIN_DIRS includes the T3 plugin", "remove it from the shell environment"));
+  }
+  try {
+    const ready = settingsChecks.some((c) => c.name === "Claude plugin" && c.ok);
+    // The OpenCode entry imports ../plugin/hooks/opencode.mjs from this tree.
+    // On inspection, check the requested overlay even if its dependency is stale.
+    const overlay = privateOpenCode({ ...context, on: on && (ready || !write) }, write);
+    if (on && !ready && overlay.every((c) => c.ok)) {
+      settingsChecks.push(check("OpenCode", false, "OpenCode requires the verified private plugin", "resolve the Claude plugin check above"));
+    } else settingsChecks.push(...overlay);
+  } catch (err) {
+    settingsChecks.push(check("OpenCode", false, err.message, hint));
+  }
+  if (samePath(env.OPENCODE_CONFIG, join(data, "opencode.json"))) {
+    settingsChecks.push(check("standalone", false, "OPENCODE_CONFIG includes the T3 plugin", "remove it from the shell environment"));
+  }
   for (const target of homes) {
     const harness = HARNESSES[target.harness];
     const row = { harness: target.harness, dir: target.dir, from: target.from, steps: [], checks: [] };
     report.homes.push(row);
-    if (!hasCli(target.bin)) {
-      row.checks.push(check("CLI", false, `${target.bin} not found, so this home was skipped`, `install ${harness.name} if T3 runs it`, true));
+    if (target.partialShadow) {
+      row.checks.push(check("shadow", false, `${target.dir} shares only one of config.toml and plugins with ${target.partialShadow}`,
+        `restore both T3 shadow links or configure a separate Codex home, then ${hint}`));
       continue;
     }
-    if (command === "doctor" && !existsSync(target.dir)) {
+    const cleanup = !on || !harness.install || (target.harness === "antigravity" && target.dir === join(home, ".gemini")) || (target.harness === "kiro" && !target.private);
+    const needsCLI = ["codex", "claude"].includes(target.harness);
+    if (target.bin !== null && !hasCli(target.bin) && (!cleanup || needsCLI)) {
+      const present = needsCLI && ["plugins/cache/t3-pstack", "plugins/marketplaces/t3-pstack"].some((path) => existsSync(join(target.dir, path)));
+      row.checks.push(check("CLI", false, `${target.bin} not found, ${target.dir} unchecked`, `install ${harness.name}, then ${hint}`, !present));
+      continue;
+    }
+    if (!cleanup && !write && !existsSync(target.dir)) {
       row.checks.push(check("installed", false, "the home does not exist", hint));
       continue;
     }
     try {
-      if (command !== "doctor") row.steps = await harness.install(target, context);
+      if (cleanup) {
+        row.checks.push(...await harness.off(target, context, write, row.steps));
+        continue;
+      }
+      if (write) row.steps = await harness.install(target, context);
       row.checks.push(...(await harness.doctor(target, context)));
     } catch (err) {
-      row.checks.push(check(command === "doctor" ? "doctor" : "install", false, err.message, hint));
+      row.checks.push(check(command === "doctor" ? "doctor" : "install", false, err.message, err.fix ?? hint));
     }
   }
   const sheet = sheetPath(env, home);
+  const sheetHomes = homes.filter((target) => SHEET_HARNESSES.has(target.harness));
   report.sheet = { path: sheet, steps: [], checks: [] };
   try {
-    if (command !== "doctor") report.sheet.steps = moveSheet(sheet, homes);
+    if (update && on) report.sheet.steps = moveSheet(sheet, sheetHomes);
   } catch (err) {
     report.sheet.checks.push(check("move", false, err.message, hint));
   }
-  report.sheet.checks.push(...doctorSheet(sheet, homes, { catalog, roles: facts.roles, tiers: facts.tiers, hint }));
-  const all = [...report.homes.flatMap((row) => row.checks), ...report.sheet.checks];
+  try {
+    report.hook = readSheet(sheet).split(/\r?\n/).includes("session hook: off") ? "off" : "on";
+    if (on) report.sheet.checks.push(...doctorSheet(sheet, sheetHomes, { catalog, roles: facts.roles, tiers: facts.tiers, retired: facts.retired, hint }));
+  } catch (err) {
+    report.hook = "unchecked";
+    report.sheet.checks.push(check("sheet", false, err.message, `check ${sheet}`));
+  }
+  const all = [...settingsChecks, ...report.homes.flatMap((row) => row.checks), ...report.sheet.checks];
   report.failed = all.filter((c) => !c.ok && !c.warn).length;
   report.warnings = all.filter((c) => !c.ok && c.warn).length;
+  report.summary = summary(report);
   return { report, json: values.json };
 }
 
-function render({ command, version, source, settings, homes, sheet, failed, warnings }, home) {
+function render({ command, version, source, settings, homes, sheet, failed, warnings, summary }) {
+  const brief = command === "status";
+  if (brief && !failed && !warnings) return summary;
   const lines = [`t3-pstack ${version} from ${source}`];
-  lines.push(`T3 settings: ${settings.path}${settings.error ? ` (${settings.error})` : `, ${settings.instances} Claude Code or Codex instances`}`);
   const section = (title, steps, checks) => {
+    if (!steps.length && !checks.length) return;
     lines.push("", title);
     for (const step of steps) lines.push(`  - ${step}`);
     for (const c of checks) {
@@ -141,17 +235,21 @@ function render({ command, version, source, settings, homes, sheet, failed, warn
       if (!c.ok) lines.push(`        fix: ${c.fix}`);
     }
   };
+  section(
+    `T3 settings: ${settings.path}${settings.error ? ` (${settings.error})` : `, ${settings.instances} supported provider instances`}`,
+    settings.steps,
+    settings.checks,
+  );
   for (const row of homes) section(`${HARNESSES[row.harness].name}  ${row.dir}  (${row.from.join(", ")})`, row.steps, row.checks);
   section(`Model sheet  ${sheet.path}`, sheet.steps, sheet.checks);
-  const changed = [...homes.flatMap((row) => row.steps), ...sheet.steps].length;
   const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
   lines.push(
     "",
-    `${command === "doctor" ? "" : changed ? `${count(changed, "change")}. ` : "Nothing to change. "}` +
       (failed ? `${count(failed, "check")} failed` : "Every check passes") +
       (warnings ? `, ${count(warnings, "warning")}.` : "."),
   );
-  return lines.join("\n").replaceAll(home, "~");
+  if (writeCommand(command)) lines.push("Restart open chats and provider servers.");
+  return [...lines, summary].join("\n");
 }
 
 const home = homedir();

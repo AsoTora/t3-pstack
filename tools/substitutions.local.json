@@ -1,0 +1,16 @@
+{
+  "substitutions": [
+    {
+      "pattern": "GitHub CLI (`gh`) is the default.",
+      "replacement": "GitHub CLI (`gh`) is the default. If the `origin` remote is a GitLab host and `glab repo view` resolves it, the forge is GitLab: use `glab` for every operation and read PR as MR (`glab mr create|view|diff|note|merge`, `glab ci status`, `glab ci trace`, and `glab api` for the rest), with no Origin and no GitHub watcher. The Origin and `gh` steps that follow apply only to other remotes.",
+      "rationale": "fork: GitLab forge through glab for self-hosted GitLab remotes",
+      "files": "^skills/poteto-mode/playbooks/autopilot-full\\.md$"
+    },
+    {
+      "pattern": "Use `gh` by default, or `origin pr` when Origin's CLI resolves the repository.",
+      "replacement": "Use `gh` by default, or `origin pr` when Origin's CLI resolves the repository. If the `origin` remote is a GitLab host and `glab repo view` resolves it, the forge is GitLab: use `glab` for every operation and read PR as MR (`glab mr view|diff|note|merge`, `glab ci status`, `glab ci trace`, and `glab api` for the rest), with no Origin, no GitHub watcher, and no `watch_pull_request`. On GitLab, read state with `glab mr view <mr> -F json`, `glab mr view <mr> --unresolved`, and `glab ci status --live`. Stop `drive` when the pipeline passed, `detailed_merge_status` is `mergeable`, and no blocking discussion is unresolved. Never resolve a discussion unless the user asks. The Origin and GitHub steps that follow apply only to other remotes.",
+      "rationale": "fork: GitLab forge and stop conditions for babysit, since the watcher is GitHub-only",
+      "files": "^skills/poteto-mode/playbooks/babysit\\.md$"
+    }
+  ]
+}

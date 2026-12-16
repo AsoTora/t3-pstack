@@ -11,7 +11,7 @@ Upstream owns the skill text. This port owns the rewrite of upstream's Cursor me
 - **Substitutions.** [`tools/substitutions.json`](tools/substitutions.json) rewrites each upstream sentence that names a Cursor mechanism: the `Task` tool, `subagent_type`, model slugs, the `pstack-models.mdc` rule, cloud agents, `/loop`, Cursor paths. Most T3 behavior the port adds, such as the dispatch ledger, is an anchored insert: a rule whose pattern is an upstream sentence and whose replacement keeps that sentence and appends the T3 text. A substitution leaves upstream's later edits elsewhere in the file mechanical, so the port prefers it to a fork. Each rule's `rationale` names why it exists, and most cite the section of t3-pstack 1.0.14's `t3-tools.md` it replaces.
 - **Forks.** [`tools/forks.json`](tools/forks.json) declares each file the port keeps in its own form, with a `kind`, a one-sentence `why`, the `since` release, and an `upstream` status. Today that is setup-pstack, which writes the T3 model sheet, the hook points of the watch-pr settle overlay, the poteto-mode scripts' bootstrap, which installs their dependencies outside the installed plugin, the files that carry the rules and watch-pr fixes restored from Michael Denyer's pstack-claude, and the worktree audit and cleanup playbook, which fix [cursor/plugins#449](https://github.com/cursor/plugins/issues/449). Every upstream change to a forked file needs a person to merge it, so a fork is the last resort.
 
-The port also owns files upstream does not have: the plugin manifests, the session-start hooks and their routing text, `models.json`, the sheet checker `t3-sheet.mjs`, the watch-pr settle overlay (`settle.ts`), and the transcript lookups reflect uses. The sync lists them as port-only.
+The port also owns files upstream does not have: the plugin manifests, the session-start hooks and their routing text, `models.json`, the sheet checker `t3-sheet.mjs`, and the watch-pr settle overlay (`settle.ts`). The sync lists them as port-only.
 
 Before changing a file under `plugins/pstack/skills` or `plugins/pstack/agents`, work out which kind of change it is:
 
@@ -24,7 +24,7 @@ Before changing a file under `plugins/pstack/skills` or `plugins/pstack/agents`,
 bun tools/sync.mjs <component> <upstream-sha> [--dry-run] [--bootstrap] [--clone <dir>]
 ```
 
-`tools/upstream.json` pins the upstream SHA per component (`pstack`, the six carried `cursor-team-kit` skills, and `thermos`) and lists the upstream paths the port excludes. The tool derives each upstream file into its port form: the substitutions in order, then `deriveT3` in `tools/derive-t3.mjs`, which sets a skill's or agent's `name` to its directory or file name, drops Cursor-only frontmatter keys, drops `disable-model-invocation` from `poteto-mode` alone, and stamps the regions rendered from `models.json`. Then it compares old upstream, new upstream, and the port's copy: a file only upstream changed is written, a file only the port changed is a fork, and a file both changed is merged with `git merge-file`, with a conflict written as git's markers.
+`tools/upstream.json` pins the upstream SHA per component (`pstack`, the carried `cursor-team-kit` skills, and `thermos`) and lists the upstream paths the port excludes. The tool derives each upstream file into its port form: the substitutions in order, then `deriveT3` in `tools/derive-t3.mjs`, which sets a skill's or agent's `name` to its directory or file name, drops Cursor-only frontmatter keys, drops `disable-model-invocation` from `poteto-mode` alone, and stamps the regions rendered from `models.json`. Then it compares old upstream, new upstream, and the port's copy: a file only upstream changed is written, a file only the port changed is a fork, and a file both changed is merged with `git merge-file`, with a conflict written as git's markers.
 
 A rule matches a literal `pattern` or a `regex`, optionally only in files whose upstream-relative path matches `files`, and carries a literal `replacement` and a `rationale`. Rules run in order, each on the output of the ones before it, so a pattern goes above any shorter pattern it contains, and the tool fails on a rule in the reverse order. A run fails, and writes nothing, on any of these:
 
@@ -47,9 +47,9 @@ bun tools/generate.mjs
 GIT_CONFIG_GLOBAL=/dev/null bun test tests/ --timeout 30000
 ```
 
-The generator stamps `VERSION` into the Claude Code and Codex manifests, the marketplace entry, and `package.json`. It renders each model-consuming skill's Models section and setup-pstack's sheet block from `plugins/pstack/models.json`, lists the plugin's agents in the Claude Code manifest, and copies the license and notice files into the installed plugin. It checks each skill's frontmatter, every local Markdown link, the plugin layout, agent frontmatter, the Codex marketplace, and both hooks files against their pins in `tools/frozen-hooks.json`. CI runs `bun tools/generate.mjs --check`, which writes nothing and fails naming each generated file that is stale or orphaned, so commit the generator's output. `.pre-commit-config.yaml` runs the same check before each commit once you run `prek install` (or `pre-commit install`).
+The generator stamps `VERSION` into the Claude Code manifest, whose version a Kiro home's copy also reports, the Codex and Antigravity manifests, the marketplace entry, and `package.json`. It renders each model-consuming skill's Models section and setup-pstack's sheet block from `plugins/pstack/models.json`, lists the plugin's agents in the Claude Code manifest, and copies the license and notice files into the installed plugin. It checks each skill's frontmatter, every local Markdown link, the plugin layout, agent frontmatter, the Codex marketplace, the Claude Code and Codex hooks files against their pins in `tools/frozen-hooks.json`, and Devin's hooks file, the plugin root's `hooks.json`. The Antigravity and Kiro hooks files are not in the plugin, because the installer writes them: Antigravity's into each profile's copy, for the platform it runs on, and Kiro's into each Kiro home. `tests/runtime-packaging.test.mjs` checks the Antigravity file's shape and scripts on each platform. Antigravity, Kiro, and Devin trust no hook by hash, so none of their hooks files has a pin. CI runs `bun tools/generate.mjs --check`, which writes nothing and fails naming each generated file that is stale or orphaned, so commit the generator's output. `.pre-commit-config.yaml` runs the same check before each commit once you run `prek install` (or `pre-commit install`).
 
-Change model defaults in `models.json`, never in a skill body. A role names a tier (`default`, `strongest`, or `panel`), and each tier holds T3 entries in the grammar `t3-sheet.mjs` checks. The panel must span two model families. A role may carry an `alias`, the label a sheet written before upstream renamed the role still uses.
+Change model defaults in `models.json`, never in a skill body. A role names a tier (`default`, `fast`, `panel`, or `judges`), and each tier holds T3 entries in the grammar `t3-sheet.mjs` checks. `panel` and `judges` are lists, and each must span two model families. A role may carry an `alias`, the label a sheet written before upstream renamed the role still uses. When upstream drops a role, move its label to `retired`, so the checker and `doctor` pass the line a released sheet still carries.
 
 If you touched `skills/poteto-mode/scripts/`:
 
@@ -57,16 +57,22 @@ If you touched `skills/poteto-mode/scripts/`:
 cd plugins/pstack/skills/poteto-mode/scripts
 bun install --frozen-lockfile
 bun run typecheck
-GIT_CONFIG_GLOBAL=/dev/null bun test watch-pr check-plan.test.ts
-bunx prettier@3.6.2 --check watch-pr/settle.ts watch-pr/settle.test.ts watch-pr/verdicts.test.ts resolve-codex-transcript.ts
+GIT_CONFIG_GLOBAL=/dev/null bun test watch-pr
+bunx prettier@3.6.2 --check watch-pr/settle.ts watch-pr/settle.test.ts watch-pr/verdicts.test.ts
 ```
 
 Upstream's scripts are not Prettier output, so the format check covers the port's own TypeScript only.
 
-If you touched the installer (`tools/install.mjs` or `tools/install/`), also run its end-to-end test. It needs the `claude` and `codex` CLIs, runs in a throwaway `HOME`, and takes a few minutes:
+If you touched the installer (`tools/install.mjs` or `tools/install/`), also run its end-to-end test. It needs the `claude` and `codex` CLIs, runs in a throwaway `HOME`, and takes a few minutes. The discovery tests use loopback models with the installed CLIs. Include `agy` and `kiro-cli` on PATH for Antigravity and Kiro coverage.
 
 ```shell
-T3_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs --timeout 300000
+T3_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs tests/discovery-e2e.test.mjs --timeout 300000
+```
+
+If you touched OpenCode's plugin or target (`plugins/pstack/hooks/opencode.mjs` or `tools/install/opencode.mjs`), run its end-to-end test too. It runs the real `opencode` on PATH and each binary that `T3_PSTACK_OPENCODE` lists, so name a binary of the other major there. With `T3_PSTACK_T3` naming a `t3` binary, or `t3` on PATH, it also starts a throwaway T3 server and a real T3 thread on each binary, and fails when T3 no longer sends the `## T3 Code orchestration` heading the plugin gates on:
+
+```shell
+T3_PSTACK_E2E=1 T3_PSTACK_OPENCODE=<opencode 2.x> T3_PSTACK_T3=<t3> GIT_CONFIG_GLOBAL=/dev/null bun test tests/opencode-e2e.test.mjs --timeout 300000
 ```
 
 If you touched a workflow, audit it before pushing:
@@ -93,7 +99,9 @@ Dependabot keeps the pinned action SHAs current. The vendored scripts' one runti
 
 ## Releasing
 
-Plugin auto-update installs **by version number**, not by tracking `main`. A skill fix merged without a version bump is inert on every installed copy. The bump is three steps: edit the root `VERSION` file, add a `CHANGES.md` entry under a `## <version> - <title>` heading, and run `bun tools/generate.mjs` to stamp the manifests. Forgetting any of the three fails CI.
+For the 3.0.0 stack, ship the installer changes together. Intermediate commits lack complete provider support. The Git marketplace needs the matching release tag for fresh installs.
+
+Users run `update` after each release. The installer uses the version number to update private copies and pin the Codex marketplace. The bump is three steps: edit the root `VERSION` file, add a `CHANGES.md` entry under a `## <version> - <title>` heading, and run `bun tools/generate.mjs` to stamp the manifests. Forgetting any of the three fails CI.
 
 Versions follow semantic versioning, and each sync of Lauren's pstack is its own release. A patch release (2.0.1) carries fixes and reworded text, whether Lauren's or the port's. A minor release (2.1.0) adds a skill, a capability, or a harness. A major release (3.0.0) is for a change the user must act on, such as rerunning the installer or editing the model sheet. When a release spans more than one kind, the largest wins. The `CHANGES.md` entry of a sync names the pstack version it moves to. Each release gets a `v<version>` tag and a GitHub release whose notes are its `CHANGES.md` entry. Make the tag a lightweight one, as `git tag v<version>` makes without `-a`, `-s`, or `tag.gpgSign`, and push it as soon as the release merges. The installer pins each Codex home's marketplace to it, and until it exists, `update` leaves each Codex home on the ref it had. Codex compares the hash that `git ls-remote` reports for the tag with the commit it installed, and for an annotated tag they never match, so every Codex start would clone the marketplace and reinstall the plugin again.
 
@@ -105,4 +113,4 @@ Versions follow semantic versioning, and each sync of Lauren's pstack is its own
 
 ## Reporting bugs
 
-Include the t3-pstack version, the T3 Code version, the host (Claude Code or Codex) and its version, and the reproduction steps.
+Include the t3-pstack version, the T3 Code version, the host (Claude Code, Codex, Antigravity, Kiro, OpenCode, or Devin) and its version, and the reproduction steps.

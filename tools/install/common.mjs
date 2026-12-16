@@ -2,8 +2,8 @@
 // ids, the marketplace sources it trusts, the CLI runner, file writes, and the
 // shape of a doctor check.
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { chmodSync, chownSync, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, chownSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 
@@ -15,10 +15,14 @@ export const HOME_REPO = "chhoumann/t3-pstack";
 // pathExpansion.ts). `~user` does not.
 export const expandHome = (path, home) => (path === "~" ? home : /^~[/\\]/.test(path) ? join(home, path.slice(2)) : path);
 
+// A JSON file's text without the UTF-8 byte-order mark that PowerShell writes
+// and JSON.parse rejects.
+export const readJsonText = (path) => readFileSync(path, "utf8").replace(/^\uFEFF/, "");
+
 // JSON.parse's message quotes the text around the fault, which can hold a token.
 export function readJson(path) {
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    return JSON.parse(readJsonText(path));
   } catch (err) {
     throw err instanceof SyntaxError ? new Error(`${path}: invalid JSON`) : err;
   }
@@ -29,12 +33,36 @@ export function readJson(path) {
 // directory by its real path.
 const GITHUB_URL = /^(?:https?:\/\/|ssh:\/\/git@|git@)github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i;
 const github = (repo) => ({ key: `github:${repo.toLowerCase()}`, label: repo, repo });
-const gitUrl = (url) => (GITHUB_URL.test(url) ? { ...github(url.match(GITHUB_URL)[1]), label: url } : { key: `git:${url}`, label: url });
+const gitUrl = (url) => {
+  const clean = url.replace(/^(https?:\/\/|ssh:\/\/(?!git@))[^/]*@/i, "$1").split(/[?#]/)[0];
+  const match = clean.match(GITHUB_URL);
+  return match ? { ...github(match[1]), label: clean } : { key: `git:${clean}`, label: clean };
+};
 const directory = (path) => ({ key: `local:${existsSync(path) ? realpathSync(path) : resolve(path)}`, label: path });
+
+// The GitHub repository npx fetched this installer from, so a fork's own
+// `npx -y github:<owner>/t3-pstack` installs from that fork with no --source.
+// npx writes the spec it was given to the package.json two levels above the
+// package, at <npm cache>/_npx/<hash>/node_modules/t3-pstack.
+const GITHUB_SPEC = /^(?:github:)?([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+?)(?:\.git)?(?:#.*)?$/;
+export function npxOrigin(packageRoot) {
+  const root = resolve(packageRoot);
+  if (basename(dirname(root)) !== "node_modules") return undefined;
+  let spec;
+  try {
+    spec = JSON.parse(readFileSync(join(root, "..", "..", "package.json"), "utf8")).dependencies?.["t3-pstack"];
+  } catch {
+    return undefined;
+  }
+  return typeof spec === "string" ? spec.match(GITHUB_SPEC)?.[1] : undefined;
+}
 
 // `--source`, read as both CLIs read it: `owner/repo` is GitHub, a URL or
 // `user@host:path` is Git, and anything else is a directory, which must exist.
 export function parseSource(text, home) {
+  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+  if ((url && ((/^[^/]+\/\/[^/]*@/.test(text) && !text.startsWith("ssh://git@")) || /[?#]/.test(text))) ||
+      /^[^/\\\s:]+:[^/\\\s]*@[^/\\\s]+:/.test(text)) throw new Error("use a credential-free source URL");
   if (/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/.test(text)) return { ...github(text), arg: text };
   if (/^[a-z][a-z0-9+.-]*:\/\/|^[^/\\\s]+@[^/\\\s]+:/i.test(text)) return { ...gitUrl(text), arg: text };
   const path = resolve(expandHome(text, home));
@@ -44,9 +72,9 @@ export function parseSource(text, home) {
 
 // The command that reruns this install from `source`. A GitHub source is a
 // copy of this repository, so its own installer converges on its version.
-export function installHint(source) {
-  if (source.key === github(HOME_REPO).key) return "rerun `npx -y github:chhoumann/t3-pstack install`";
-  return `rerun \`npx -y github:${source.repo ?? HOME_REPO} install --source ${source.arg}\``;
+export function installHint(source, verb = "install") {
+  if (source.key === github(HOME_REPO).key) return `rerun \`npx -y github:${HOME_REPO} ${verb}\``;
+  return `rerun \`npx -y github:${source.repo ?? HOME_REPO} ${verb} --source ${source.arg}\``;
 }
 
 // The sources a Claude Code home or a Codex home records for a marketplace.
@@ -55,13 +83,13 @@ export function claudeSource(source) {
   if (source.source === "github") return github(source.repo);
   if (source.source === "git") return gitUrl(source.url);
   if (source.source === "directory") return directory(source.path);
-  return { key: JSON.stringify(source), label: JSON.stringify(source) };
+  return { key: JSON.stringify(source), label: "unknown marketplace source" };
 }
 
 export function codexSource(entry) {
   if (entry.source_type === "git") return gitUrl(entry.source);
   if (entry.source_type === "local") return directory(entry.source);
-  return { key: JSON.stringify(entry), label: JSON.stringify(entry) };
+  return { key: JSON.stringify(entry), label: "unknown marketplace source" };
 }
 
 // A home installs only from a marketplace whose every source is trusted.
@@ -94,10 +122,26 @@ export function marketplaceCheck(sources, { source, trusted }, remove) {
   );
 }
 
-// A plain copy of one of the plugin's skills: its name and its SKILL.md
-// match. A user's own skill that only shares the name is theirs.
-export const isPlainCopy = (name, skillFile, skills) =>
-  skills.has(name) && existsSync(skillFile) && readFileSync(skillFile, "utf8") === skills.get(name);
+// A skill outside the plugin that has a plugin skill's name: "copy" when its
+// SKILL.md matches the plugin's, line ends aside, else "other", such as a copy
+// from an older release or in upstream's Cursor form, or the user's own skill.
+export function sameNameSkill(name, skillFile, skills) {
+  if (!skills.has(name) || !existsSync(skillFile)) return undefined;
+  const lf = (text) => text.replaceAll("\r\n", "\n");
+  return lf(readFileSync(skillFile, "utf8")) === lf(skills.get(name)) ? "copy" : "other";
+}
+
+// Claude Code and Codex load a same-name skill beside the plugin's. A plain
+// copy fails its own check. Another version only warns, since it can be the
+// user's own.
+export const sameNameCheck = (detail, host) =>
+  check(
+    "same-name skills",
+    false,
+    `${detail} share a plugin skill's name, not its SKILL.md`,
+    `delete each old copy of a t3-pstack skill, and rename your own; ${host} loads them beside the plugin's`,
+    true,
+  );
 
 // An install whose recorded version still has its files: the manifest and
 // each skill's SKILL.md.
@@ -178,6 +222,56 @@ export function runCli(bin, args, env) {
 // symlinkSync fails rather than replace a file someone else put there.
 export const tempBeside = (path) => join(dirname(path), `.${basename(path)}.${randomUUID()}.t3-pstack.tmp`);
 
+export function ownedPlugin(path, pluginRoot) {
+  const manifest = ".claude-plugin/plugin.json";
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory() || existsSync(join(path, ".git")) ||
+      !existsSync(join(path, manifest)) || !existsSync(join(path, "skills/poteto-mode/SKILL.md"))) return false;
+  const plugin = readJson(join(path, manifest));
+  return plugin.name === MARKETPLACE && (plugin.repository === "https://github.com/" + HOME_REPO ||
+    (plugin.repository && plugin.repository === readJson(join(pluginRoot, manifest)).repository));
+}
+
+// Preserve unexpected files outside discovery before replacing a managed copy.
+// This also protects files dropped by a release if its update was interrupted.
+export function preserveExtras(path, pluginRoot, backupDir, steps) {
+  const backup = join(backupDir, `t3-pstack.saved-${randomUUID()}`);
+  function save(at, source, dest) {
+    const stat = lstatSync(at);
+    const expected = lstatSync(source, { throwIfNoEntry: false });
+    if (stat.isFile() && expected?.isFile()) return;
+    if (stat.isDirectory() && expected?.isDirectory()) {
+      for (const name of readdirSync(at)) save(join(at, name), join(source, name), join(dest, name));
+    } else {
+      cpSync(at, dest, { recursive: true, verbatimSymlinks: true });
+    }
+  }
+  save(path, realpathSync(pluginRoot), backup);
+  if (lstatSync(backup, { throwIfNoEntry: false })) steps.push(`saved unrecognized files from ${path} in ${backup}`);
+}
+
+// Replaces `path` with a copy of the plugin at `pluginRoot`, which `fill` may
+// add files to first. The whole tree is swapped in by rename, so a session
+// never loads half a plugin and files a release dropped do not linger.
+export function swapInCopy(pluginRoot, path, fill = () => {}) {
+  mkdirSync(dirname(path), { recursive: true });
+  const fresh = tempBeside(path);
+  cpSync(realpathSync(pluginRoot), fresh, { recursive: true });
+  fill(fresh);
+  replaceTree(fresh, path);
+}
+
+export function replaceTree(fresh, path) {
+  const old = lstatSync(path, { throwIfNoEntry: false }) ? tempBeside(path) : undefined;
+  if (old) renameSync(path, old);
+  try {
+    renameSync(fresh, path);
+  } catch (error) {
+    if (old) renameSync(old, path);
+    throw error;
+  }
+  if (old) rmSync(old, { recursive: true, force: true });
+}
+
 // A crash between the write and the rename leaves the old file whole. The
 // rename lands on the symlink's target, so a settings file one home links
 // from another stays shared. The new file takes the mode and, where the
@@ -204,3 +298,24 @@ export const updated = (from, to, version) => (from === to ? `the marketplace ha
 
 // A doctor check. `warn` marks one that never fails the run.
 export const check = (name, ok, detail, fix, warn = false) => ({ name, ok, detail, ...(ok ? {} : { fix }), ...(warn && { warn }) });
+
+export function treeDigest(root) {
+  root = realpathSync(root);
+  const hash = createHash("sha256");
+  function visit(path) {
+    const stat = lstatSync(path);
+    if (stat.isDirectory()) {
+      for (const name of readdirSync(path).sort()) visit(join(path, name));
+    } else if (stat.isFile()) {
+      hash.update(path.slice(root.length).replaceAll("\\", "/") + "\0" + stat.size + "\0");
+      hash.update(readFileSync(path));
+    } else {
+      const error = new Error(`unverified link or special file at ${path}`);
+      error.fix = `review and move ${path} aside, then rerun update`;
+      error.symlink = stat.isSymbolicLink();
+      throw error;
+    }
+  }
+  visit(root);
+  return hash.digest("hex");
+}
