@@ -460,6 +460,9 @@ export async function retireCodex(home, { trusted, hint, skills, pluginRoot, cod
   const { config } = await withServer(home, (server) => server.request("config/read", {}));
   const sources = marketplaceSources(config);
   const verifiedSource = trustedOnly(sources, trusted);
+  const present = () => config.plugins?.[PLUGIN_ID] || existsSync(active);
+  const managed = sources.length ? verifiedSource : !present() || ownedCache(active, pluginRoot);
+  if (write && managed) preserveCache(home, active, pluginRoot, steps);
   // Remove a verified single-plugin Git source first. A refresh under
   // T3's launch override can otherwise restore the cache between removals.
   if (write && config.marketplaces?.[MARKETPLACE]?.source_type === "git" && verifiedSource) {
@@ -471,16 +474,13 @@ export async function retireCodex(home, { trusted, hint, skills, pluginRoot, cod
     }
   }
   const checks = [];
-  const present = config.plugins?.[PLUGIN_ID] || existsSync(active);
-  const managed = sources.length ? verifiedSource : !present || ownedCache(active, pluginRoot);
-  if (present && !managed) {
+  if (!managed && present()) {
     const problem = sources.length ? "unverified marketplace source" : "missing marketplace source";
     hint = sources.length
       ? `review ${join(home.dir, "config.toml")} and pass the matching --source before removing it`
       : `review ${home.dir} and back up any cache edits, then run \`codex plugin remove ${PLUGIN_ID}\` with CODEX_HOME set to ${home.dir}`;
     checks.push(check("marketplace", false, `${problem} for ${PLUGIN_ID} in ${home.dir}`, hint));
-  } else if (present && write) {
-    preserveCache(home, active, pluginRoot, steps);
+  } else if (write && present()) {
     runCli(home.bin, ["plugin", "remove", PLUGIN_ID], { CODEX_HOME: home.dir });
     steps.push(`removed ${PLUGIN_ID} from ${home.dir}`);
   } else if (config.plugins?.[PLUGIN_ID] && sources.length) {

@@ -598,6 +598,18 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(installer("doctor", null).status).toBe(0);
   });
 
+  test("disable can retry after an unrecognized cache is moved aside", () => {
+    expect(installer("enable", null).status).toBe(0);
+    const cache = join(home, ".codex/plugins/cache/t3-pstack/t3-pstack");
+    rmSync(cache, { recursive: true });
+    writeFileSync(cache, "notes");
+    expect(installer("disable", null).status).toBe(1);
+    expect(readFileSync(cache, "utf8")).toBe("notes");
+    expect(marketplace(".codex"), "disable dropped the source before validating the cache").toBe(pinned(`https://github.com/${HOME_REPO}.git`));
+    rmSync(cache);
+    expect(installer("disable", null).status).toBe(0);
+  });
+
   test("off leaves a shared Git marketplace for manual review", () => {
     const dir = ".codex-shared";
     const path = join(origin, ".agents/plugins/marketplace.json");
