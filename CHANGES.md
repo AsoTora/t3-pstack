@@ -1,5 +1,11 @@
 # CHANGES
 
+## 3.1.1 - Fix Codex installs with Git line ending conversion enabled
+
+Git now checks out the same bytes the installer verifies, even with `core.autocrlf=true` ([#123](https://github.com/chhoumann/t3-pstack/issues/123)). Previously, Git could convert the Codex marketplace copy to CRLF. The installer then rejected the plugin, and `doctor` could report a previously trusted hook as `modified`.
+
+Once `v3.1.1` is published, run `npx -y github:chhoumann/t3-pstack update` from 3.1.0 or retry `npx -y github:chhoumann/t3-pstack install` if setup failed. The checkout rule ships in the new tag. Retrying the old tag still uses the old rules.
+
 ## 3.1.0 - Add control-ui for web and Electron apps
 
 - Port `control-ui` from Cursor Team Kit. For browser work you request, it uses the tool you name or defaults to T3's shared preview when available. Project tests use their own runner. The skill includes Playwright and CDP examples for local checks.
