@@ -1,5 +1,11 @@
 # CHANGES
 
+## 3.1.2 - Fix Codex cleanup when the marketplace is gone
+
+A marketplace refresh during `disable` could restore the plugin cache and leave `update` and `doctor` stuck. `disable` now removes the verified single-plugin Git marketplace before removing the plugin.
+
+If `t3-pstack` is off, run `npx -y github:chhoumann/t3-pstack update` to remove the recognized cache and stale hook approval. If ownership is unclear, `doctor` explains how to review and remove the plugin.
+
 ## 3.1.1 - Fix Codex installs with Git line ending conversion enabled
 
 Git now checks out the same bytes the installer verifies, even with `core.autocrlf=true` ([#123](https://github.com/chhoumann/t3-pstack/issues/123)). Previously, Git could convert the Codex marketplace copy to CRLF. The installer then rejected the plugin, and `doctor` could report a previously trusted hook as `modified`.
